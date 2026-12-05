@@ -39,6 +39,7 @@ async function run(): Promise<void> {
     .withRules(['img-alt-present'])
     .withPacks(definePack({ name: '@acme/a11y-rules', version: '1.0.0', namespace: 'acme', core: '^1.11.1' }))
     .reportOnly(['fail', 'cantTell'])
+    .failGate()
     .elementRef(true)
     .screenshots({ dir: 'a11y-shots', outcomes: ['fail', 'cantTell'], padding: 8, highlight: true, max: 20 })
     .analyze();
