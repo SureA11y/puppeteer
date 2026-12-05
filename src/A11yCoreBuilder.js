@@ -46,14 +46,14 @@ let inPageScan = null;
 
 // One scan in a page or frame. The engine travels in the function's source:
 // Puppeteer sends that as fast as an argument, and the page needs no eval.
-function scanIn(frameOrPage, pageUrl, contextSelector, engineOptions, runOnly) {
+function scanIn(frameOrPage, pageUrl, contextSelector, engineOptions, runOnly, holdStyleSheets) {
   if (engineDelivery) {
-    return bindingBase.scanWithCachedEngine((fn, arg) => frameOrPage.evaluate(fn, arg), engineDelivery, {
-      pageUrl,
-      contextSelector,
-      engineOptions,
-      runOnly
-    });
+    return bindingBase.scanWithCachedEngine(
+      (fn, arg) => frameOrPage.evaluate(fn, arg),
+      engineDelivery,
+      { pageUrl, contextSelector, engineOptions, runOnly },
+      { holdStyleSheets }
+    );
   }
   if (!inPageScan) inPageScan = createInPageScan(runa11yCoreInPage);
   return frameOrPage.evaluate(inPageScan, pageUrl, contextSelector, engineOptions, runOnly);
@@ -302,14 +302,17 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
       if (packScript) await frameOrPage.evaluate(packScript);
       // The text of the style sheets the frame can't read, fetched from Node
       // (binding-base 1.6.0 and core 1.14.0; nothing with older ones).
+      // With the engine kept in the page, the sheets' texts are kept there too:
+      // a later scan of the document fetches and sends only new ones.
+      const holdStyleSheets = !!engineDelivery && this._fetchStyleSheets !== false;
       const scanOptions =
         typeof this._styleSheetEngineOptions === 'function'
-          ? await this._styleSheetEngineOptions(frameOrPage, frameOptions)
+          ? await this._styleSheetEngineOptions(frameOrPage, frameOptions, { heldInPage: holdStyleSheets })
           : frameOptions;
       const result = rethrowEngineError(
-        await scanIn(frameOrPage, frameUrl, frameContextSelector, scanOptions, runOnly)
+        await scanIn(frameOrPage, frameUrl, frameContextSelector, scanOptions, runOnly, holdStyleSheets)
       );
-      this._warnScanGaps(result, '@surea11y/puppeteer');
+      this._warnScanGaps(result, '@surea11y/puppeteer', frameOrPage);
       // Right after the frame's scan, before reportOnly(): nothing unless
       // .screenshots() was called.
       if (this._screenshots) await this._screenshotFrame(frameOrPage, result);
