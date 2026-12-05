@@ -102,8 +102,9 @@ function pageState(page) {
 for (const browserName of ['chrome', 'firefox']) {
   test(`screenshots(): pictures each flagged element in its own colour, says why for the rest, and leaves the page as it was (${browserName})`, async () => {
     const pages = await servePages();
-    const browser = await puppeteer.launch({ browser: browserName });
+    let browser;
     try {
+      browser = await puppeteer.launch({ browser: browserName });
       const page = await browser.newPage();
       await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 2 });
       await page.goto(pages.url, { waitUntil: 'load' });
@@ -150,8 +151,8 @@ for (const browserName of ['chrome', 'firefox']) {
       assert.deepStrictEqual(await pageState(page), before);
       assert.deepStrictEqual(await page.evaluate(() => Object.getOwnPropertySymbols(window).map(String)), []);
     } finally {
-      await browser.close();
       pages.close();
+      if (browser) await browser.close();
     }
   });
 }
@@ -159,8 +160,9 @@ for (const browserName of ['chrome', 'firefox']) {
 test('screenshots({ dir }): one file per element, named after it, which formatFailures() points to; reportOnly() and elementRef() still apply', async () => {
   const pages = await servePages();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'surea11y-puppeteer-shots-'));
-  const browser = await puppeteer.launch();
+  let browser;
   try {
+    browser = await puppeteer.launch();
     const page = await browser.newPage();
     await page.setViewport({ width: 800, height: 600 });
     await page.goto(pages.url, { waitUntil: 'load' });
@@ -187,16 +189,17 @@ test('screenshots({ dir }): one file per element, named after it, which formatFa
     assert.strictEqual(again.checksResults[0].occurrences.find((o) => o.selector === '#top').screenshot.path, occurrence.screenshot.path);
     assert.deepStrictEqual(fs.readdirSync(dir).sort(), files);
   } finally {
-    await browser.close();
     pages.close();
+    if (browser) await browser.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test('screenshots(): max caps the pictures a scan takes, frames included', async () => {
   const pages = await servePages();
-  const browser = await puppeteer.launch();
+  let browser;
   try {
+    browser = await puppeteer.launch();
     const page = await browser.newPage();
     await page.goto(pages.url, { waitUntil: 'load' });
     const results = await new A11yCoreBuilder({ page }).withRules('img-alt-present').screenshots({ max: 2 }).frames(true).analyze();
@@ -206,14 +209,15 @@ test('screenshots(): max caps the pictures a scan takes, frames included', async
     assert.strictEqual(shots.filter((s) => s.buffer).length, 2);
     assert.ok(shots.some((s) => s.skipped === 'max-reached'));
   } finally {
-    await browser.close();
     pages.close();
+    if (browser) await browser.close();
   }
 });
 
 test('screenshots(): off unless asked; with selectors turned off, analyze() rejects before scanning', async () => {
-  const browser = await puppeteer.launch();
+  let browser;
   try {
+    browser = await puppeteer.launch();
     const page = await browser.newPage();
     await page.goto(`data:text/html,<html><body><img src="${GIF}"></body></html>`);
     const plain = await new A11yCoreBuilder({ page }).withRules('img-alt-present').analyze();
@@ -225,6 +229,6 @@ test('screenshots(): off unless asked; with selectors turned off, analyze() reje
     );
     assert.throws(() => new A11yCoreBuilder({ page }).screenshots({ padding: -1 }), (e) => e.code === 'INVALID_ENGINE_OPTIONS');
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
   }
 });
