@@ -22,10 +22,30 @@ const inheritFrameReading = bindingBase.inheritFrameReading || ((above, reading)
   inert: !!((above && above.inert) || (reading && reading.inert))
 }));
 
-// core's scan, wrapped so an engine error keeps its `code` across
-// page.evaluate(), which keeps only an error's message. Built once; it is
-// self-contained, so Puppeteer serializes it as it did runa11yCoreInPage.
-const inPageScan = createInPageScan(runa11yCoreInPage);
+// The engine sent once per document and kept there between scans
+// (binding-base 1.9 and later); with every scan otherwise.
+const engineDelivery =
+  typeof bindingBase.createEngineDelivery === 'function' ? bindingBase.createEngineDelivery(runa11yCoreInPage) : null;
+
+// core's scan wrapped by createInPageScan(), so an engine error keeps its
+// `code` across page.evaluate(); built on first use, as it takes the 5.6 MB
+// engine source through new Function().
+let inPageScan = null;
+
+// One scan in a page or frame. The engine travels in the function's source:
+// Puppeteer sends that as fast as an argument, and the page needs no eval.
+function scanIn(frameOrPage, pageUrl, contextSelector, engineOptions, runOnly) {
+  if (engineDelivery) {
+    return bindingBase.scanWithCachedEngine((fn, arg) => frameOrPage.evaluate(fn, arg), engineDelivery, {
+      pageUrl,
+      contextSelector,
+      engineOptions,
+      runOnly
+    });
+  }
+  if (!inPageScan) inPageScan = createInPageScan(runa11yCoreInPage);
+  return frameOrPage.evaluate(inPageScan, pageUrl, contextSelector, engineOptions, runOnly);
+}
 
 // How many sub-frames a .frames(true) scan runs at once.
 const FRAME_CONCURRENCY = 4;
@@ -275,7 +295,7 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
           ? await this._styleSheetEngineOptions(frameOrPage, frameOptions)
           : frameOptions;
       const result = rethrowEngineError(
-        await frameOrPage.evaluate(inPageScan, frameUrl, frameContextSelector, scanOptions, runOnly)
+        await scanIn(frameOrPage, frameUrl, frameContextSelector, scanOptions, runOnly)
       );
       this._warnScanGaps(result, '@surea11y/puppeteer');
       // Right after the frame's scan, before reportOnly(): nothing unless
